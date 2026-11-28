@@ -1,3 +1,12 @@
+# Auto-attach or start tmux when opening iTerm2
+if [[ "$TERM_PROGRAM" == "iTerm.app" && -z "$TMUX" && -o interactive ]]; then
+  if command -v tmux >/dev/null 2>&1; then
+    tmux attach 2>/dev/null || tmux new-session
+  elif [[ -x /opt/homebrew/bin/tmux ]]; then
+    /opt/homebrew/bin/tmux attach 2>/dev/null || /opt/homebrew/bin/tmux new-session
+  fi
+fi
+
 # If you come from bash you might have to change your $PATH.
 # export PATH=$HOME/bin:/usr/local/bin:$PATH
 #randomThemeAndFont
