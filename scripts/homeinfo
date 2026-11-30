@@ -1,0 +1,246 @@
+#!/usr/bin/env bash
+# homeinfo - Fast, zero-Nerd-Font macOS terminal home dashboard
+# Uses only standard ASCII and universal Unicode block/box glyphs
+# so it renders cleanly in Monaco and any standard monospace font.
+
+set -u
+
+DISABLE_COLOR=0
+[[ -n "${NO_COLOR:-}" ]] && DISABLE_COLOR=1
+
+for arg in "$@"; do
+  case "$arg" in
+    --no-color) DISABLE_COLOR=1 ;;
+    -h|--help)
+      cat <<'EOF'
+Usage: homeinfo [--no-color] [-h|--help]
+
+Compact macOS system dashboard with a bird ASCII logo.
+Designed for standard monospace fonts (no Nerd Font required).
+EOF
+      exit 0
+      ;;
+  esac
+done
+
+# ANSI palette (standard 16-color so it adapts to Dracula and any terminal theme)
+if [[ "$DISABLE_COLOR" -eq 1 ]]; then
+  RST="" BOLD="" DIM=""
+  C_RED="" C_GRN="" C_YLW="" C_BLU="" C_MAG="" C_CYN="" C_WHT="" C_BBLK=""
+else
+  RST=$'\033[0m'
+  BOLD=$'\033[1m'
+  DIM=$'\033[2m'
+  C_RED=$'\033[31m'
+  C_GRN=$'\033[32m'
+  C_YLW=$'\033[33m'
+  C_BLU=$'\033[34m'
+  C_MAG=$'\033[35m'
+  C_CYN=$'\033[36m'
+  C_WHT=$'\033[37m'
+  C_BBLK=$'\033[90m'
+fi
+
+# Render a 10-cell progress bar: make_bar <percent> <invert_color: 0|1>
+# invert_color=0: low=green, mid=yellow, high=red (memory, disk)
+# invert_color=1: high=green, mid=yellow, low=red (battery)
+make_bar() {
+  local pct="${1:-0}"
+  local invert="${2:-0}"
+  (( pct < 0 )) && pct=0
+  (( pct > 100 )) && pct=100
+
+  local filled=$(( (pct + 5) / 10 ))
+  (( filled > 10 )) && filled=10
+  local empty=$(( 10 - filled ))
+
+  local color="$C_GRN"
+  if [[ "$invert" -eq 1 ]]; then
+    if (( pct <= 20 )); then
+      color="$C_RED"
+    elif (( pct <= 45 )); then
+      color="$C_YLW"
+    fi
+  else
+    if (( pct >= 85 )); then
+      color="$C_RED"
+    elif (( pct >= 65 )); then
+      color="$C_YLW"
+    fi
+  fi
+
+  local f_str="" e_str="" i
+  for (( i = 0; i < filled; i++ )); do f_str+="█"; done
+  for (( i = 0; i < empty; i++ )); do e_str+="░"; done
+
+  printf '%s%s%s%s%s' "$color" "$f_str" "$C_BBLK" "$e_str" "$RST"
+}
+
+# --- Gather system metrics ---
+
+USER_NAME="${USER:-$(id -un)}"
+HOST_NAME="$(scutil --get LocalHostName 2>/dev/null || hostname -s 2>/dev/null || echo 'mac')"
+
+OS_VER="$(sw_vers -productVersion 2>/dev/null || echo 'macOS')"
+ARCH="$(uname -m 2>/dev/null || echo '')"
+OS_INFO="macOS ${OS_VER}${ARCH:+ (${ARCH})}"
+
+# Single sysctl call for chip, memory size, core count, and boot time
+{
+  IFS= read -r CHIP
+  IFS= read -r MEM_TOTAL_BYTES
+  IFS= read -r CORES
+  IFS= read -r BOOT_RAW
+} < <(sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu kern.boottime 2>/dev/null)
+
+CHIP="${CHIP:-Apple Silicon}"
+MEM_TOTAL_BYTES="${MEM_TOTAL_BYTES:-0}"
+CHIP_INFO="${CHIP}${CORES:+ (${CORES} cores)}"
+
+# Memory (Activity Monitor style: active + wired + compressed)
+read -r MEM_USED_GIB MEM_TOTAL_GIB MEM_PCT < <(
+  vm_stat 2>/dev/null | awk -v total_bytes="$MEM_TOTAL_BYTES" '
+    /page size of/ {
+      for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+$/) { ps = $i; break }
+    }
+    /^Pages active:/                 { gsub(/\./, "", $NF); active = $NF }
+    /^Pages wired down:/             { gsub(/\./, "", $NF); wired = $NF }
+    /^Pages occupied by compressor:/ { gsub(/\./, "", $NF); comp = $NF }
+    END {
+      if (ps == 0) ps = 16384
+      used_bytes = (active + wired + comp) * ps
+      used_g = used_bytes / 1073741824
+      tot_g  = total_bytes / 1073741824
+      pct    = (total_bytes > 0) ? int((used_bytes * 100 / total_bytes) + 0.5) : 0
+      printf "%.1f %.0f %d\n", used_g, tot_g, pct
+    }
+  '
+)
+MEM_BAR="$(make_bar "${MEM_PCT:-0}" 0)"
+MEM_LABEL="${MEM_USED_GIB} / ${MEM_TOTAL_GIB} GiB"
+MEM_INFO="$(printf '%-17s %s %3s%%' "$MEM_LABEL" "$MEM_BAR" "$MEM_PCT")"
+
+# Disk (APFS-aware: total - available on /System/Volumes/Data or /)
+DISK_TARGET="/System/Volumes/Data"
+[[ -d "$DISK_TARGET" ]] || DISK_TARGET="/"
+read -r DISK_USED_GB DISK_TOTAL_GB DISK_PCT < <(
+  df -k "$DISK_TARGET" 2>/dev/null | awk '
+    NR == 2 {
+      total_kb = $2
+      avail_kb = $4
+      used_kb  = total_kb - avail_kb
+      # Base-10 GB to match macOS Finder / System Settings
+      used_gb  = used_kb * 1024 / 1000000000
+      total_gb = total_kb * 1024 / 1000000000
+      pct      = (total_kb > 0) ? int((used_kb * 100 / total_kb) + 0.5) : 0
+      printf "%.0f %.0f %d\n", used_gb, total_gb, pct
+    }
+  '
+)
+DISK_BAR="$(make_bar "${DISK_PCT:-0}" 0)"
+DISK_LABEL="${DISK_USED_GB} / ${DISK_TOTAL_GB} GB"
+DISK_INFO="$(printf '%-17s %s %3s%%' "$DISK_LABEL" "$DISK_BAR" "$DISK_PCT")"
+
+# Battery (single awk pass)
+BATT_INFO=""
+IFS='|' read -r BATT_PCT BATT_STATE BATT_REM < <(
+  pmset -g batt 2>/dev/null | awk -F'\t' '
+    /InternalBattery/ {
+      split($2, a, ";")
+      pct = a[1]; gsub(/[^0-9]/, "", pct)
+      st  = a[2]; gsub(/^ +| +$/, "", st)
+      rem = ""
+      if (match(a[3], /[0-9]+:[0-9]+/)) rem = substr(a[3], RSTART, RLENGTH)
+      printf "%s|%s|%s\n", pct, st, rem
+      exit
+    }
+  '
+)
+if [[ -n "${BATT_PCT:-}" ]]; then
+  BATT_BAR="$(make_bar "$BATT_PCT" 1)"
+  case "$BATT_STATE" in
+    charging)    BATT_TAG="charging${BATT_REM:+ (${BATT_REM})}" ;;
+    charged)     BATT_TAG="charged" ;;
+    discharging) BATT_TAG="${BATT_REM:+${BATT_REM} left}" ;;
+    *)           BATT_TAG="${BATT_STATE:-battery}" ;;
+  esac
+  [[ -z "$BATT_TAG" ]] && BATT_TAG="battery"
+  BATT_INFO="$(printf '%-17s %s %3s%%' "$BATT_TAG" "$BATT_BAR" "$BATT_PCT")"
+fi
+
+# Uptime (exact from kern.boottime)
+BOOT_SEC="${BOOT_RAW#*sec = }"
+BOOT_SEC="${BOOT_SEC%%,*}"
+NOW_SEC="$(date +%s)"
+if [[ "$BOOT_SEC" =~ ^[0-9]+$ && "$BOOT_SEC" -gt 0 ]]; then
+  UP_SEC=$(( NOW_SEC - BOOT_SEC ))
+  UP_DAYS=$(( UP_SEC / 86400 ))
+  UP_HRS=$(( (UP_SEC % 86400) / 3600 ))
+  UP_MINS=$(( (UP_SEC % 3600) / 60 ))
+  UP_INFO=""
+  (( UP_DAYS > 0 )) && UP_INFO+="${UP_DAYS}d "
+  (( UP_HRS > 0 || UP_DAYS > 0 )) && UP_INFO+="${UP_HRS}h "
+  UP_INFO+="${UP_MINS}m"
+else
+  UP_INFO="unknown"
+fi
+
+# Local IP
+LOCAL_IP="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || echo 'offline')"
+
+# Color palette strip
+if [[ "$DISABLE_COLOR" -eq 1 ]]; then
+  PALETTE="████████████████████████"
+else
+  PALETTE=""
+  for code in 30 31 32 33 34 35 36 37; do
+    PALETTE+=$'\033['"${code}m███"
+  done
+  PALETTE+="$RST"
+fi
+
+# --- Kingfisher / Bird ASCII Logo (10 lines, 20 chars wide, pure ASCII) ---
+LOGO=(
+  "                    "
+  "${C_CYN}          ___       ${RST}"
+  "${C_CYN}        .'   \\      ${RST}"
+  "${C_CYN}       /  ${BOLD}${C_WHT}o${RST}${C_CYN}   \\${C_YLW}____ ${RST}"
+  "${C_CYN}       |   ${C_WHT}    ${C_YLW}___/ ${RST}"
+  "${C_BLU}      /   ${C_CYN}.-'${C_YLW}       ${RST}"
+  "${C_BLU}     /   ${C_CYN}/${C_YLW}  \\       ${RST}"
+  "${C_BLU}    / ${C_CYN}.-'${C_YLW}    |      ${RST}"
+  "${C_BLU}   /_.'  ${C_YLW}___/       ${RST}"
+  "${C_BBLK}        /  \\        ${RST}"
+)
+
+# --- Right-hand info lines ---
+INFO=(
+  "${BOLD}${C_CYN}${USER_NAME}${RST}${DIM}@${RST}${BOLD}${C_WHT}${HOST_NAME}${RST}"
+  "${C_BBLK}────────────────────────────────────────${RST}"
+  "${BOLD}${C_CYN}OS      ${RST}${OS_INFO}"
+  "${BOLD}${C_CYN}Chip    ${RST}${CHIP_INFO}"
+  "${BOLD}${C_CYN}Memory  ${RST}${MEM_INFO}"
+  "${BOLD}${C_CYN}Disk    ${RST}${DISK_INFO}"
+)
+
+if [[ -n "$BATT_INFO" ]]; then
+  INFO+=("${BOLD}${C_CYN}Battery ${RST}${BATT_INFO}")
+fi
+
+INFO+=(
+  "${BOLD}${C_CYN}Uptime  ${RST}${UP_INFO}"
+  "${BOLD}${C_CYN}IP      ${RST}${LOCAL_IP}"
+  "${BOLD}${C_CYN}Colors  ${RST}${PALETTE}"
+)
+
+# Print side-by-side
+printf '\n'
+MAX_LINES=${#INFO[@]}
+(( ${#LOGO[@]} > MAX_LINES )) && MAX_LINES=${#LOGO[@]}
+
+for (( i = 0; i < MAX_LINES; i++ )); do
+  left="${LOGO[$i]:-                    }"
+  right="${INFO[$i]:-}"
+  printf ' %s  %s\n' "$left" "$right"
+done
+printf '\n'

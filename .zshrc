@@ -130,7 +130,7 @@ alias lca="clear
 ls -lha"
 alias home="clear
 cd
-neofetch
+homeinfo
 ll"
 alias c="clear"
 
@@ -146,7 +146,7 @@ alias g="go run *.go"
 alias lz="lazygit"
 
 
-Neofetch
+homeinfo
 ll
 
 
