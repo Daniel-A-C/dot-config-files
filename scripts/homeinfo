@@ -15,7 +15,7 @@ for arg in "$@"; do
       cat <<'EOF'
 Usage: homeinfo [--no-color] [-h|--help]
 
-Compact macOS system dashboard with a bird ASCII logo.
+Compact macOS system dashboard with an Apple ASCII logo.
 Designed for standard monospace fonts (no Nerd Font required).
 EOF
       exit 0
@@ -199,18 +199,18 @@ else
   PALETTE+="$RST"
 fi
 
-# --- Kingfisher / Bird ASCII Logo (10 lines, 20 chars wide, pure ASCII) ---
+# --- Retro Apple ASCII Logo (10 lines, 20 chars wide, pure ASCII) ---
 LOGO=(
-  "                    "
-  "${C_CYN}          ___       ${RST}"
-  "${C_CYN}        .'   \\      ${RST}"
-  "${C_CYN}       /  ${BOLD}${C_WHT}o${RST}${C_CYN}   \\${C_YLW}____ ${RST}"
-  "${C_CYN}       |   ${C_WHT}    ${C_YLW}___/ ${RST}"
-  "${C_BLU}      /   ${C_CYN}.-'${C_YLW}       ${RST}"
-  "${C_BLU}     /   ${C_CYN}/${C_YLW}  \\       ${RST}"
-  "${C_BLU}    / ${C_CYN}.-'${C_YLW}    |      ${RST}"
-  "${C_BLU}   /_.'  ${C_YLW}___/       ${RST}"
-  "${C_BBLK}        /  \\        ${RST}"
+  "${C_GRN}           .:'      ${RST}"
+  "${C_GRN}         .:'        ${RST}"
+  "${C_GRN}    .d8888b.d8888b. ${RST}"
+  "${C_GRN}   d8888888888888P' ${RST}"
+  "${C_YLW}  d8888888888888'   ${RST}"
+  "${C_YLW}  88888888888888.   ${RST}"
+  "${C_RED}  Y88888888888888b. ${RST}"
+  "${C_MAG}   Y88888888888888P ${RST}"
+  "${C_BLU}    'Y8888888888P'  ${RST}"
+  "${C_CYN}      'Y88''88P'    ${RST}"
 )
 
 # --- Right-hand info lines ---
