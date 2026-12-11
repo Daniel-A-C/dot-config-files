@@ -120,10 +120,10 @@ source /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh
 alias ls="colorls"
 alias ..="cd .."
 alias ...="cd ..."
-alias list="ls -lh"
-alias ll="ls -lh"
+alias list="lc -n"
+alias ll="lc -n"
 alias lt="ls --tree=2"
-alias la="ls -lha"
+alias la="lc -a -n"
 alias lca="lc -a"
 alias home="clear
 cd

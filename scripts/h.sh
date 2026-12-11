@@ -7,5 +7,9 @@ if [[ "$new_directory" != "x" ]]; then
     cd "$new_directory"
 fi
 
-clear
-ls -l
+if command -v lc >/dev/null 2>&1; then
+    lc
+else
+    clear
+    ls -l
+fi
