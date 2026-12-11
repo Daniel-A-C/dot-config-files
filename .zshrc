@@ -124,14 +124,11 @@ alias list="ls -lh"
 alias ll="ls -lh"
 alias lt="ls --tree=2"
 alias la="ls -lha"
-alias lc="clear
-ls -lh "
-alias lca="clear
-ls -lha"
+alias lca="lc -a"
 alias home="clear
 cd
 homeinfo
-ll"
+lc -n"
 alias c="clear"
 
 alias j="source jumpCommand"
@@ -147,7 +144,7 @@ alias lz="lazygit"
 
 
 homeinfo
-ll
+lc -n
 
 
 
